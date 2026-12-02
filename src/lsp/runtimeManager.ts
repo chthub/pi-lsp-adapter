@@ -426,7 +426,7 @@ export class LspRuntimeManager {
     const workspaceRoot = await this.workspaceRootFor(resolvedPath);
     if (!workspaceRoot) {
       throw new LspRuntimeError(
-        `Refusing to start LSP for ${resolvedPath}; target is outside workspace ${this.cwd} and its git worktrees.`,
+        `Refusing to start LSP for ${resolvedPath}; target is outside workspace ${this.cwd} and its allowed roots.`,
         "outside-workspace",
       );
     }
@@ -606,8 +606,8 @@ export class LspRuntimeManager {
     return isAbsolute(filePath) ? resolve(filePath) : resolve(this.cwd, filePath);
   }
 
-  // Returns the most specific workspace root containing `path`: cwd or its counterpart in a sibling
-  // git worktree. `physical` compares against resolved real paths for symlink checks.
+  // Choose the most specific root: cwd, a sibling worktree counterpart, or an explicit root.
+  // `physical` compares against resolved real paths for symlink checks.
   private async workspaceRootFor(path: string, physical = false): Promise<string | undefined> {
     const find = async (roots: string[]) => {
       const candidates = physical
@@ -617,10 +617,11 @@ export class LspRuntimeManager {
         .filter((root): root is string => root !== undefined && isPathInside(root, path))
         .sort((a, b) => b.length - a.length)[0];
     };
+    const baseRoots = [this.cwd, ...(this.config.additionalWorkspaceRoots ?? [])];
     const load = () =>
       this.listWorktreeRoots(this.cwd).then(
-        (roots) => [this.cwd, ...roots],
-        () => [this.cwd],
+        (roots) => [...baseRoots, ...roots],
+        () => baseRoots,
       );
     const found = await find(await (this.workspaceRoots ??= load()));
     if (found) return found;

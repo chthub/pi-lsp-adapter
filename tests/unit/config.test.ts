@@ -123,6 +123,27 @@ describe("loadLspConfig", () => {
     expect(result.warnings).toEqual([expect.stringContaining("Ignoring invalid warmup")]);
   });
 
+  it("loads additional workspace roots only from global config, even for trusted projects", async () => {
+    const root = join(tempHome, "references");
+    await writeJson(getUserConfigPath(), { additionalWorkspaceRoots: [root] });
+    await writeJson(getProjectConfigPath(projectRoot), { additionalWorkspaceRoots: [projectRoot] });
+    await trustProject(projectRoot);
+
+    const result = await loadLspConfig({ cwd: projectRoot });
+
+    expect(result.additionalWorkspaceRoots).toEqual([root]);
+    expect(result.warnings).toEqual([expect.stringContaining("global config only")]);
+  });
+
+  it("rejects relative additional workspace roots", async () => {
+    await writeJson(getUserConfigPath(), { additionalWorkspaceRoots: ["references"] });
+
+    const result = await loadLspConfig({ cwd: projectRoot });
+
+    expect(result.additionalWorkspaceRoots).toBeUndefined();
+    expect(result.warnings).toEqual([expect.stringContaining("expected an array of absolute paths")]);
+  });
+
   it("merges config layers as built-in < global < project and preserves partial safe overrides", async () => {
     await writeJson(getUserConfigPath(), {
       installMode: "auto",

@@ -227,6 +227,18 @@ If that file does not exist, the extension behaves as if this config were presen
 
 Project-local adapter config is loaded from `<session cwd>/.pi/lsp.json` when the session initializes. It is not rediscovered for every nested project or sibling worktree, even though those files can use different language-server roots. Run `/reload` after changing adapter JSON config. `/lsp restart pyright` restarts the server with the already-loaded adapter settings; it is sufficient after changing Pyright's own project config.
 
+### Additional workspace roots
+
+Set `additionalWorkspaceRoots` in global `~/.pi/agent/lsp.json` to allow file queries in explicit directories outside the session workspace (for example, read-only reference code mounted by a harness):
+
+```json
+{
+  "additionalWorkspaceRoots": ["/inputs/reference/project"]
+}
+```
+
+Use absolute directory paths. Project config cannot set this option, even when trusted. Each query uses the nearest server root marker within its allowed root, falling back to that root if there is no marker. The adapter does not change permissions or copy input files. Keep read-only inputs mounted read-only; servers that write caches or build outputs must be configured to keep them on writable storage.
+
 ### Runtime paths
 
 Do not edit these by hand unless you are debugging or cleaning up state:
@@ -490,7 +502,7 @@ Interactive `/lsp` panel keys:
 - It neither returns a complete `systemPrompt` nor sets `forceSystemPrompt`. Pi can therefore retain native prompt/tool deltas, including dynamically enabled tools at their historical position, on transports that support them.
 - Transports without dynamic tool declarations still use Pi's full-tool compatibility fallback. Other extensions that force a complete system prompt can still collapse request history; this fix is not a guarantee of prompt-cache hits.
 - File requests are resolved by filetype and nearest project root marker.
-- Files must be under the session cwd or the same subdirectory of a sibling worktree listed by `git worktree list`; each worktree gets its own server root. Other paths, and symlinks resolving outside these roots, are refused.
+- Files must be under the session cwd, the same subdirectory of a sibling worktree listed by `git worktree list`, or an explicitly configured additional root. Other paths, and symlinks resolving outside these roots, are refused.
 - Server definitions come from the built-in catalog plus global/project config.
 - Missing-server behavior follows `installMode`; read warmup never installs missing servers.
 - Servers start lazily over stdio and are tracked in a process registry.

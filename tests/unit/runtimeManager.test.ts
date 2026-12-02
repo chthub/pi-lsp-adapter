@@ -178,6 +178,25 @@ describe("LspRuntimeManager", () => {
     await runtime.shutdown();
   });
 
+  it("allows explicitly configured roots without expanding scope to their parent or symlink targets", async () => {
+    const references = join(tempDir, "references");
+    const source = join(references, "index.ts");
+    const outside = join(tempDir, "outside.ts");
+    const escape = join(references, "escape.ts");
+    await mkdir(references);
+    await writeFile(source, "export const value = 1;");
+    await writeFile(outside, "export const other = 2;");
+    await writeFile(join(tempDir, "package.json"), "{}");
+    await symlink(outside, escape);
+
+    const runtime = runtimeManager({ additionalWorkspaceRoots: [references] });
+    expect(await runtime.hover(source, 0, "value")).toMatchObject({ rootDir: references });
+    for (const path of [outside, escape]) {
+      await expect(runtime.hover(path, 0, 0)).rejects.toMatchObject({ code: "outside-workspace" });
+    }
+    await runtime.shutdown();
+  });
+
   it("refuses symlink escapes without disclosing outside source", async () => {
     const outside = join(tempDir, "secret.ts");
     await writeFile(outside, "OUTSIDE_SECRET");
@@ -379,6 +398,7 @@ function runtimeManager(
   options: {
     installed?: boolean;
     installMode?: LoadLspConfigResult["installMode"];
+    additionalWorkspaceRoots?: string[];
     spawner?: () => LspServerProcess;
     connectionFactory?: (process: LspServerProcess) => LspConnection;
     installManager?: LspInstallManager;
@@ -396,7 +416,7 @@ function runtimeManager(
   const runtime = new LspRuntimeManager({
     cwd: options.cwd ?? projectDir,
     ownerId: "owner-test",
-    config: config(options.installMode ?? "auto"),
+    config: { ...config(options.installMode ?? "auto"), additionalWorkspaceRoots: options.additionalWorkspaceRoots },
     installManager: options.installManager ?? fakeInstallManager(options.installed ?? true),
     processRegistry: registry,
     lockfileOptions: { lockfilePath: join(tempDir, "lsp.lock.json") },

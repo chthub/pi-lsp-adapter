@@ -18,12 +18,14 @@ export interface LoadLspConfigResult {
   warnings: string[];
   installMode: InstallMode;
   warmup: boolean;
+  additionalWorkspaceRoots?: string[];
 }
 
 interface RawLspConfig {
   installMode?: unknown;
   warmup?: unknown;
   servers?: unknown;
+  additionalWorkspaceRoots?: unknown;
 }
 
 interface ConfigSource {
@@ -62,6 +64,7 @@ export async function loadLspConfig(input: LoadLspConfigInput): Promise<LoadLspC
   const catalog = deepClone(BUILTIN_CATALOG);
   let installMode: InstallMode = "prompt";
   let warmup = true;
+  let additionalWorkspaceRoots: string[] | undefined;
   const projectRoot = input.projectRoot ?? input.cwd;
   const projectTrusted = await isProjectTrusted(projectRoot);
 
@@ -87,9 +90,21 @@ export async function loadLspConfig(input: LoadLspConfigInput): Promise<LoadLspC
     installMode = mergeInstallMode(installMode, config.installMode, source, projectRoot, warnings);
     warmup = mergeWarmup(warmup, config.warmup, source, projectRoot, warnings);
     mergeServers(catalog, config.servers, source, projectRoot, warnings);
+
+    const roots = config.additionalWorkspaceRoots;
+    if (roots === undefined) continue;
+    if (source.kind !== "global") {
+      warnings.push(`Ignoring additionalWorkspaceRoots in ${source.path}; configure it in global config only.`);
+    } else if (Array.isArray(roots) && roots.every((root) => typeof root === "string" && isAbsolute(root))) {
+      additionalWorkspaceRoots = roots.map((root) => resolve(root));
+    } else {
+      warnings.push(
+        `Ignoring invalid additionalWorkspaceRoots in ${source.path}; expected an array of absolute paths.`,
+      );
+    }
   }
 
-  return { catalog, warnings, installMode, warmup };
+  return { catalog, warnings, installMode, warmup, additionalWorkspaceRoots };
 }
 
 async function readConfig(source: ConfigSource, warnings: string[]): Promise<RawLspConfig | undefined> {
